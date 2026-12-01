@@ -21,6 +21,7 @@ Use it to build your own physical cab: buttons, levers, potentiometers, LEDs, ga
 - Default value per pin (`defaultResult`)
 - Live console status table (see the screenshot above)
 - Whole setup described in a single XML file (`config.sr`), no recompilation needed
+- No per-vehicle microcontroller programming: the Arduino is flashed once with the generic firmware, and the complete input/output configuration for any vehicle lives in one XML file, so you can build a cab for each vehicle just by swapping the config
 
 ## How it works
 
