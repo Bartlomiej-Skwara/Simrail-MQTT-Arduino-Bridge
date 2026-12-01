@@ -1,6 +1,8 @@
-# SimRail MQTT Arduino Bridge
+<h1 align="center">SimRail MQTT Arduino Bridge</h1>
 
-![Console status screen](docs/screenshot.png)
+<p align="center">
+  <img src="docs/screenshot.png" alt="Console status screen of SimRail MQTT Arduino Bridge" width="800">
+</p>
 
 A lightweight .NET 9 console application that connects the [SimRail](https://simrail.eu) train simulator, through an MQTT broker, with an Arduino board over a serial (COM) port.
 Use it to build your own physical cab: buttons, levers, potentiometers, LEDs, gauges and more.

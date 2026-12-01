@@ -1,0 +1,54 @@
+#include <avr/sleep.h>
+#include <avr/wdt.h>
+#include <Bounce2.h>
+
+unsigned long CURRENT_TIME = 0;
+unsigned long OLD_TIME = 0;
+
+int analogInputs[NUM_ANALOG_INPUTS];
+Bounce* digitalInputs[NUM_DIGITAL_PINS];
+int digitalInputsCounter = 0;
+bool* digitalInputStates;
+
+void setup() {
+  wdt_enable(WDTO_4S);
+  initUsart();
+  set_sleep_mode(SLEEP_MODE_IDLE);
+}
+
+void generalUpdate() {
+  OLD_TIME = CURRENT_TIME;
+  CURRENT_TIME = millis();
+  readAllAnalogsInputs();
+  readAllDigitalInputs();
+}
+
+void readAllAnalogsInputs() {
+  for (int i = 0; i < NUM_ANALOG_INPUTS; i++) {
+    analogInputs[i] = analogRead(A0 + i);
+  }
+}
+
+void readAllDigitalInputs(){
+  int j = 0;
+  for(int i = 0; i < NUM_DIGITAL_PINS; i++){
+    if(digitalInputs[i] == NULL){
+      continue;
+    }
+    digitalInputs[i]->update();
+    digitalInputStates[j] = digitalInputs[i]->read();
+    j++;
+    digitalInputsCounter = j;
+  }
+}
+
+void loop() {
+  sleep_enable();
+  if (serialRead() || millis() - OLD_TIME > 100) {
+    wdt_reset();
+    generalUpdate();
+    serialWrite();
+  } else {
+    sleep_cpu();
+  }
+}

@@ -1,5 +1,37 @@
+# ---------- Visual Studio / .NET ----------
 .vs/
-bin/
-obj/
+[Bb]in/
+[Oo]bj/
 *.user
 *.suo
+*.userosscache
+*.sln.docstates
+*.rsuser
+.vscode/
+*.log
+*.binlog
+TestResults/
+*.nupkg
+*.snupkg
+publish/
+launchSettings.json.user
+.idea/
+*.DotSettings.user
+*.swp
+~$*
+
+# ---------- Arduino ----------
+# arduino-cli / Arduino IDE 2.x build output
+arduino/**/build/
+arduino/**/*.hex
+arduino/**/*.elf
+arduino/**/*.eep
+arduino/**/*.bin
+arduino/**/*.map
+arduino/**/*.lst
+arduino/**/.theia/
+
+# ---------- OS ----------
+Thumbs.db
+Desktop.ini
+.DS_Store
