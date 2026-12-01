@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SimRail MQTT Arduino Bridge - configuration file.
+
+  - Every <Pin> binds ONE Arduino pin to ONE MQTT topic.
+  - INPUT pins  (DigitalInput, AnalogInput):   Arduino -> (rules) -> MQTT.
+  - OUTPUT pins (DigitalOutput, AnalogOutput): MQTT -> (rules) -> Arduino.
+  - The value is translated by the <Rule> elements. If no rule matches, "defaultResult" is used
+    (if it is not set, nothing is published / written).
+  - By default rules are ordered automatically (ruleOrder="Auto"): the most specific rule wins,
+    regardless of its position in the file. Use ruleOrder="Manual" for "first match in file order".
+  - In XML attributes write < as &lt; and > as &gt; (or use word operators: lt, le, gt, ge, eq, ne).
+-->
+<Config portName="COM6" baudRate="115200">
+  <mqtt host="localhost" port="1883" username="" password="" clientId="simrail-arduino-bridge" />
+  <pins>
+
+	<!--
+	  DigitalInput (button / switch)
+	  Direction: Arduino pin -> MQTT.
+	  The pin is read as 0 or 1 and every CHANGE of the mapped value is published to the topic.
+	  pull="PullUp" enables the internal pull-up resistor: connect the button between the pin and GND.
+	  With a pull-up the pin is HIGH (1) when released and LOW (0) when pressed, so the two rules
+	  below INVERT the signal: pressed (0) -> 1 sent to SimRail, released (1) -> 0.
+	  Use pull="None" (default) for an externally pulled input.
+	-->
+	<Pin pinNumber="4" type="DigitalInput" pull="PullUp" topic="physics_input_general/horn_signal">
+	  <Rule op="==" value="1" result="0" />
+	  <Rule op="==" value="0" result="1" />
+	</Pin>
+
+	<!--
+	  DigitalOutput (LED / relay / buzzer)
+	  Direction: MQTT -> Arduino pin.
+	  Every value received on the topic is passed through the rules; a non-zero result sets the pin
+	  HIGH, zero sets it LOW. Here the pin is HIGH while velocity is greater than 10; otherwise
+	  defaultResult (0) switches it off.
+	-->
+	<Pin pinNumber="10" type="DigitalOutput" topic="physics_output_traxx_e186/velocity" defaultResult="0">
+	  <Rule op="&gt;" value="10" result="1" />
+	</Pin>
+
+	<!--
+	  AnalogOutput (PWM: LED dimming, gauge, motor)
+	  Direction: MQTT -> Arduino PWM-capable pin (e.g. 3, 5, 6, 9, 10, 11 on Uno).
+	  pwmUnit="Percent": rule results are 0-100 % (converted to PWM 0-255).
+	  pwmUnit="Raw" (default): rule results are used directly as PWM 0-255.
+	  The rule below is a linear MAP: velocity 0..50 is scaled to 0..100 %.
+	  Values outside min..max are CLAMPED: velocity below 0 gives 0 %, above 50 gives 100 %.
+	  The final PWM value is always limited to 0-255.
+	-->
+	<Pin pinNumber="13" type="AnalogOutput" pwmUnit="Percent" topic="physics_output_traxx_e186/velocity" defaultResult="0">
+	  <Rule min="0" max="50" resultMin="0" resultMax="100" />
+	</Pin>
+	
+	<!--
+	  AnalogInput (potentiometer / lever)
+	  Direction: Arduino analog pin -> MQTT. pinNumber is the A-index (3 = A3).
+	  The raw ADC reading is 0-1023, converted into discrete lever positions:
+	  reading > 100 -> 1, > 200 -> 2, ... > 500 -> 5; readings up to 100 use defaultResult (0).
+	  With automatic ordering the highest matching threshold wins (e.g. 350 gives 3).
+	  Only changes of the mapped value are published, which filters ADC noise inside one band.
+	-->
+	<Pin pinNumber="3" type="AnalogInput" topic="physics_input_general/main_brake" defaultResult="0">
+	  <Rule op=">" value="100" result="1" />
+	  <Rule op=">" value="200" result="2" />
+	  <Rule op=">" value="300" result="3" />
+	  <Rule op=">" value="400" result="4" />
+	  <Rule op=">" value="500" result="5" />
+	</Pin>
+
+  </pins>
+</Config>
