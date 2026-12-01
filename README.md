@@ -34,17 +34,8 @@ Use it to build your own physical cab: buttons, levers, potentiometers, LEDs, ga
 ## Requirements
 
 - .NET 9 SDK
-- An MQTT broker (e.g. Mosquitto) connected to SimRail
-- An Arduino running the compatible firmware (`serial.ino`), connected via USB
-
-## Getting started
-
-```
-git clone https://github.com/<your-user>/SimRailMQTTArduinoBridge.git
-cd SimRailMQTTArduinoBridge
-# edit config.sr (COM port, MQTT host, pins)
-dotnet run
-```
+- SimRail with MQTT broker enabled in config
+- An Arduino running the compatible firmware (`mqtt_simrail_arduino_bridge.ino`), connected via USB
 
 ## Configuration (`config.sr`)
 
@@ -88,10 +79,10 @@ Every `<Rule>` translates an input value `x` into a result. A rule has **one** o
 
 | Operator | Alias | Matches when |
 |---|---|---|
-| `<` (`&lt;`) | `lt` | `x < value` |
-| `<=` (`&lt;=`) | `le` | `x <= value` |
-| `>` (`&gt;`) | `gt` | `x > value` |
-| `>=` (`&gt;=`) | `ge` | `x >= value` |
+| `<`  | `lt` | `x < value` |
+| `<=` | `le` | `x <= value` |
+| `>`  | `gt` | `x > value` |
+| `>=` | `ge` | `x >= value` |
 | `==` | `eq` | `x == value` |
 | `!=` | `ne` | `x != value` |
 
