@@ -199,27 +199,26 @@ Packet layout:
 |---|---|---|---|
 | `Noop` | 100 | - | No operation. |
 | `Start` | 101 | `version` (currently `3`) | Starts telemetry. |
-| `EnableDigitalInput`
+| `EnableDigitalInput` | 102 | `pin`, `pullUp` (0/1) | Configures a digital input, optionally with the pull-up. |
 | `EnableDigitalOutput` | 103 | `pin` | Configures a digital output. |
 | `EnableAnalogOutput` | 104 | `pin` | Configures a PWM output. |
 | `SetDigitalOutput` | 105 | `pin`, `state` (0/1) | Sets a digital output LOW / HIGH. |
 | `SetAnalogOutput` | 106 | `pin`, `high`, `low` | Sets PWM `0-255`, sent as two 7-bit bytes: `high = (v >> 7) & 0x7F`, `low = v & 0x7F`. |
-
 | `EnableCustom` | 107 | `id`, `pollHigh`, `pollLow`, `args...` | Enables a custom channel; poll interval as two 7-bit bytes. |
-`id`, 2 bytes int14 |
+| `SetCustom` | 108 | `id`, `high`, `low` | Sends a signed 14-bit value (-8192..8191) to a custom output, as two 7-bit bytes. |
 
-Payload bytes must never be
+Payload bytes must never be `0xFF`, so that the marker stays unambiguous.
 
 ### Arduino -> PC (telemetry frames)
 
-The Arduino periodically sends a frame terminated by `0xFF`:
+The Arduino sends frames terminated by `0xFF`. The first byte is the frame type:
 
 ```
 [0][analogCount][analog values: 2 bytes each][digitalCount][digitalByteCount][packed digital bytes][0xFF]
-[1][count]{[id][int14: 2 bytes]}*count[0xFF]
+[1][count]{[id][value: 2 bytes]}*count[0xFF]
 ```
 
-A custom value is a signed 14-bit integer (**-8192..8191**) sent as 2 bytes of 7 bits each (MSB first).
+**Telemetry frame (type 0)** - sent periodically, carries all analog and digital pin readings:
 
 - `analogCount` - number of analog readings.
 - Each analog reading (`0-1023`) is two 7-bit bytes: `value = (b0 << 7) | b1`.
@@ -227,7 +226,16 @@ A custom value is a signed 14-bit integer (**-8192..8191**) sent as 2 bytes of 7
 - `digitalByteCount` - number of bytes holding them, `(digitalCount + 6) / 7`.
 - Digital values are packed **7 per byte, LSB first** (bit 7 is never used, so `0xFF` cannot appear).
 
-Expected frame length (without `EOT`): `3 + analogCount * 2 + (digitalCount + 6) / 7`.
+Expected frame length (without the type byte and `EOT`): `3 + analogCount * 2 + (digitalCount + 6) / 7`.
+
+**Custom frame (type 1)** - sent only when a `CustomInput` value changes, carries the new values of one or more channels:
+
+- `count` - number of entries in the frame.
+- Each entry is 3 bytes: `id` (the `customId` from the config) and the value `high`, `low`.
+- The value is a signed 14-bit integer (**-8192..8191**) sent as two 7-bit bytes: `u = (high << 7) | low`, and if `u >= 8192` the value is `u - 16384`.
+- Each channel is read by the Arduino at its `pollMs` interval; unchanged values are not sent.
+
+Expected frame length (without the type byte and `EOT`): `1 + count * 3`.
 
 The PC splits the incoming stream on `0xFF`, validates the length against the declared counts, discards inconsistent frames and drops the buffer if no delimiter shows up in a very long run of data. The command ids must match `COMMAND_ID` in the Arduino firmware (`serial.ino`).
 
