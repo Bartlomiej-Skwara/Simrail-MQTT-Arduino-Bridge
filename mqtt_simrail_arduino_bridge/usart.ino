@@ -71,9 +71,9 @@ void rxByte(byte data) {
     }
   } else if (rxState == READING_HEADER) {
     rxBuf[rxSlot * 64 + rxPos++] = data;
-    if (rxPos == 5) {
-      rxLen = data + 5;
-      if (rxLen == 5) {  // no payload
+    if (rxPos == 2) {  // header: command, payload length
+      rxLen = data + 2;
+      if (rxLen == 2) {  // no payload
         rxState = AWAITING_EOT;
         rxSlots |= (1 << rxSlot);
         packetQueue.push_back(rxSlot);

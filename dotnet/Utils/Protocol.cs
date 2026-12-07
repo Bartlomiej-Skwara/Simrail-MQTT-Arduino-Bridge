@@ -50,29 +50,26 @@ namespace SimRailMQTTArduinoBridge.Utils
             3 + analogCount * 2 + (digitalCount + 6) / 7;
 
         /*
-         * @brief Builds a packet: EOT, 1, 2, 3, command, payload length, payload.
+         * @brief Builds a packet: EOT, command, payload length, payload.
          * @param command Command identifier.
          * @param payload Payload bytes (must not contain 0xFF).
          * @return Packet ready to be written to the serial port.
          */
         static byte[] BuildPacket(Enums.CommandId command, params byte[] payload)
         {
-            byte[] packet = new byte[6 + payload.Length];
+            byte[] packet = new byte[3 + payload.Length];
             packet[0] = EOT;
-            packet[1] = 1;
-            packet[2] = 2;
-            packet[3] = 3;
-            packet[4] = (byte)command;
-            packet[5] = (byte)payload.Length;
-            payload.CopyTo(packet, 6);
+            packet[1] = (byte)command;
+            packet[2] = (byte)payload.Length;
+            payload.CopyTo(packet, 3);
             return packet;
         }
 
         /*
-         * @brief Builds the START command packet (protocol version 1).
+         * @brief Builds the START command packet (protocol version 2).
          * @return Packet bytes.
          */
-        public static byte[] Start() => BuildPacket(Enums.CommandId.Start, 1);
+        public static byte[] Start() => BuildPacket(Enums.CommandId.Start, 2);
 
         /*
          * @brief Builds a command configuring a digital pin.

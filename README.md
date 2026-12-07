@@ -175,13 +175,13 @@ The link uses a binary protocol at the configured baud rate (default 115200). `0
 Packet layout:
 
 ```
-[0xFF][1][2][3][command][payload length][payload ...]
+[0xFF][command][payload length][payload ...]
 ```
 
 | Command | Id | Payload | Description |
 |---|---|---|---|
 | `Noop` | 100 | - | No operation. |
-| `Start` | 101 | `version` (currently `1`) | Starts telemetry streaming. Sent after all pins are configured. |
+`version` (currently `2`)
 | `EnableDigitalInput` | 102 | `pin`, `pullUp` (0/1) | Configures a digital input, optionally with the pull-up. |
 | `EnableDigitalOutput` | 103 | `pin` | Configures a digital output. |
 | `EnableAnalogOutput` | 104 | `pin` | Configures a PWM output. |

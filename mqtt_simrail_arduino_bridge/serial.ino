@@ -1,5 +1,5 @@
 #define EOT 0xFF
-#define PROTOCOL_VERSION 1
+#define PROTOCOL_VERSION 2
 
 bool isRunning;
 
@@ -18,8 +18,9 @@ bool serialWrite() {
     return false;
 
 
+  const int FRAME_OVERHEAD = 4;  // analogCount + digitalCount + digitalByteCount + EOT
   int digitalBytes = (digitalInputsCounter + 6) / 7;
-  int bufSize = 1 + (NUM_ANALOG_INPUTS * 2) + 1 + 1 + digitalBytes + 1;
+  int bufSize = FRAME_OVERHEAD + NUM_ANALOG_INPUTS * 2 + digitalBytes;
   byte buf[bufSize];
 
   int index = 0;
@@ -75,12 +76,12 @@ void packBoolsToBytes(const bool* sourceBools, size_t boolCount, byte* destBuffe
 }
 
 void processPacket(byte* packet) {
-  byte command = packet[3];
+  byte command = packet[0];
 
   if (command == NOOP) {
 
   } else if (command == START) {
-    byte protocolVersion = packet[5];
+    byte protocolVersion = packet[2];
     if (protocolVersion == PROTOCOL_VERSION) {
       isRunning = true;
 
@@ -94,27 +95,27 @@ void processPacket(byte* packet) {
       digitalInputStates = new bool[j];
     }
   } else if (command == ENABLE_DIGITAL_INPUT) {
-    int portNumber = packet[5];
+    int portNumber = packet[2];
     if (portNumber >= 2 && portNumber < NUM_DIGITAL_PINS && digitalInputs[portNumber] == NULL) {
       Bounce* bounce = new Bounce();
-      bounce->attach(portNumber, (packet[4] >= 2 && packet[6]) ? INPUT_PULLUP : INPUT);
+      bounce->attach(portNumber, (packet[1] >= 2 && packet[3]) ? INPUT_PULLUP : INPUT);
       bounce->interval(25);
       digitalInputs[portNumber] = bounce;
     }
   } else if (command == ENABLE_DIGITAL_OUTPUT || command == ENABLE_ANALOG_OUTPUT) {
-    int portNumber = packet[5];
+    int portNumber = packet[2];
     if (portNumber >= 2 && portNumber < NUM_DIGITAL_PINS && digitalInputs[portNumber] == NULL) {
       pinMode(portNumber, OUTPUT);
     }
   } else if (command == SET_DIGITAL_OUTPUT) {
-    int portNumber = packet[5];
+    int portNumber = packet[2];
     if (portNumber >= 2 && portNumber < NUM_DIGITAL_PINS && digitalInputs[portNumber] == NULL) {
-      digitalWrite(portNumber, packet[6] ? HIGH : LOW);
+      digitalWrite(portNumber, packet[3] ? HIGH : LOW);
     }
   } else if (command == SET_ANALOG_OUTPUT) {
-    int portNumber = packet[5];
+    int portNumber = packet[2];
     if (portNumber >= 2 && portNumber < NUM_DIGITAL_PINS && digitalInputs[portNumber] == NULL) {
-      int value = ((packet[6] & 0x7F) << 7) | (packet[7] & 0x7F);
+      int value = ((packet[3] & 0x7F) << 7) | (packet[4] & 0x7F);
       analogWrite(portNumber, constrain(value, 0, 255));
     }
   }
