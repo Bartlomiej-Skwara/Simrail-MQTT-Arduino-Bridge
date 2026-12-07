@@ -11,7 +11,9 @@ int digitalInputsCounter = 0;
 bool* digitalInputStates;
 
 void setup() {
+#if !defined(USBCON)  // a watchdog reset would drop the USB connection on Leonardo / Micro
   wdt_enable(WDTO_4S);
+#endif
   initUsart();
   set_sleep_mode(SLEEP_MODE_IDLE);
 }

@@ -9,7 +9,8 @@
     (if it is not set, nothing is published / written).
   - By default rules are ordered automatically (ruleOrder="Auto"): the most specific rule wins,
     regardless of its position in the file. Use ruleOrder="Manual" for "first match in file order".
-  - In XML attributes write < as &lt; and > as &gt; (or use word operators: lt, le, gt, ge, eq, ne).
+  - Digital pins 0 and 1 are reserved for the serial (USART) link and cannot be used (the app refuses to start).
+  - In XML attributes write < as &lt;
 -->
 <Config portName="COM6" baudRate="115200">
   <mqtt host="localhost" port="1883" username="" password="" clientId="simrail-arduino-bridge" />

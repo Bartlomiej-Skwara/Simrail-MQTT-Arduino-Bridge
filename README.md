@@ -37,6 +37,40 @@ Use it to build your own physical cab: buttons, levers, potentiometers, LEDs, ga
 - SimRail with MQTT broker enabled in config
 - An Arduino running the compatible firmware (`mqtt_simrail_arduino_bridge.ino`), connected via USB
 
+## Supported Arduino boards
+
+The firmware talks to the PC either through the hardware USART0 (Uno, Nano, Mega - via the USB-serial chip of the board) or through native USB CDC (Leonardo, Micro). The transport is picked automatically at compile time, so the same sketch builds for every board below. Only AVR boards are supported.
+
+| Board | MCU | PC link | Analog inputs | Status |
+|---|---|---|---|---|
+| Arduino Mega 2560 | ATmega2560 | USART0 via USB-serial chip | 16 (A0-A15) | Supported |
+| Arduino Uno (R3) | ATmega328P | USART0 via USB-serial chip | 6 (A0-A5) | Supported |
+| Arduino Nano (classic) | ATmega328P | USART0 via USB-serial chip | 8 (A0-A7) | Supported |
+| Arduino Pro Mini | ATmega328P | USART0 via external USB-serial adapter | 6-8 (depends on version) | Supported |
+| Arduino Leonardo | ATmega32U4 | Native USB CDC | 12 (A0-A11) | Supported |
+| Arduino Micro | ATmega32U4 | Native USB CDC | 12 (A0-A11) | Supported |
+| Arduino Due, ESP32, ESP8266, RP2040, STM32, ... | non-AVR | - | - | Not supported (firmware uses AVR registers) |
+
+Compatible clones using the same MCUs should work as well. All boards are supported by design of the code; hardware tests were not done for every board.
+
+Notes:
+- The serial speed is fixed to 115200 in `usart.ino`; keep `baudRate="115200"` in `config.sr` (USB CDC on Leonardo / Micro ignores it).
+- On Leonardo / Micro the watchdog is disabled, because a watchdog reset would drop the USB connection.
+- Digital pins 0 and 1 are NOT available. They are used by the USART serial link (RX/TX) on Uno, Nano, Mega and Pro Mini, and reading or writing them would break the communication. The bridge rejects such a configuration at startup (this does not apply to `AnalogInput`, whose `pinNumber` is the A-index, e.g. `3` = A3). For uniformity the same restriction applies to Leonardo / Micro.
+- Number of analog inputs and digital pins depends on the board (e.g. Uno/Nano: 6 / 8 analog inputs, Mega: 16).
+- Not verified on real hardware for every board listed.
+
+### Required libraries
+
+Install them in the Arduino IDE (Library Manager) before compiling. The requirements are the same for every supported board (Mega 2560, Uno, Nano, Pro Mini, Leonardo, Micro):
+
+| Library | Used for |
+|---|---|
+| [Bounce2](https://github.com/thomasfredericks/Bounce2) | Debouncing digital inputs |
+| [Array](https://github.com/janelia-arduino/Array) | Fixed-size packet queue |
+
+`avr/sleep.h`, `avr/wdt.h` and `util/setbaud.h` are part of the Arduino AVR core, so nothing else needs to be installed.
+
 ## Configuration (`config.sr`)
 
 ```xml

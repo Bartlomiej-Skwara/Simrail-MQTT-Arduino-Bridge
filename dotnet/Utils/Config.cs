@@ -256,6 +256,8 @@ namespace SimRailMQTTArduinoBridge.Utils
                 errors.Add($"{context}: topic is empty.");
             if (pinNumber < 0 || pinNumber > 253)
                 errors.Add($"{context}: pin number out of range.");
+            if (type != PinType.AnalogInput && pinNumber is 0 or 1)
+                errors.Add($"{context}: digital pins 0 and 1 are reserved for the serial (USART) link and cannot be used.");
             if (!string.IsNullOrEmpty(defaultResult) && !double.TryParse(defaultResult, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 errors.Add($"{context}: invalid defaultResult '{defaultResult}'.");
             if (rules.Count == 0 && string.IsNullOrEmpty(defaultResult))
