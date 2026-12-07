@@ -73,6 +73,12 @@ Install them in the Arduino IDE (Library Manager) before compiling. The requirem
 
 ## Configuration (`config.sr`)
 
+Configuration files use the `.sr` extension. Which one is loaded:
+
+- `SimRailMQTTArduinoBridge.exe EU07.sr` - the file given as the argument.
+- `SimRailMQTTArduinoBridge.exe` with exactly one `.sr` file in the folder - that file is used.
+- `SimRailMQTTArduinoBridge.exe` with several `.sr` files in the folder - a menu is shown; press the number of the file to use.
+
 ```xml
 <Config portName="COM6" baudRate="115200">
   <mqtt host="localhost" port="1883" username="" password="" clientId="simrail-arduino-bridge" />
