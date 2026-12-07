@@ -475,30 +475,123 @@ namespace SimRailMQTTArduinoBridge
         }
 
         /*
+         * @brief Lists serial ports together with the device names reported by Windows (e.g. "USB-SERIAL CH340 (COM6)").
+         * @return Lines to print; empty if the names cannot be read.
+         */
+        private static List<string> DescribeSerialPorts()
+        {
+            var lines = new List<string>();
+            try
+            {
+                using var searcher = new System.Management.ManagementObjectSearcher("SELECT Name FROM Win32_PnPEntity WHERE Name LIKE '%(COM%)'");
+                foreach (var device in searcher.Get())
+                    lines.Add($"  - {device["Name"]}");
+            }
+            catch
+            {
+                // Device names are only a hint; ignore any failure.
+            }
+            if (lines.Count > 0) lines.Insert(0, "Detected devices:");
+            return lines;
+        }
+
+        /*
+         * @brief Prints an error, waits for a key press
+         * @param lines Error message lines.
+         */
+        private static void ExitWithError(params string[] lines)
+        {
+            try { Console.CursorVisible = true; } catch { }
+            Console.ForegroundColor = ConsoleColor.Red;
+            foreach (string line in lines) Console.WriteLine(line);
+            Console.ResetColor();
+            if (!Console.IsInputRedirected)
+            {
+                Console.WriteLine();
+                Console.WriteLine("Press any key to close...");
+                Console.ReadKey(true);
+            }
+            Environment.Exit(-1);
+        }
+
+        /*
+         * @brief Chooses the configuration file: the argument if given, the only *.sr file in the current folder,
+         *        or the one picked from a menu when there are several.
+         * @param args Command line arguments (optional config file name).
+         * @return Config file path.
+         */
+        private static string SelectConfigFile(string[] args)
+        {
+            if (args.Length > 0) return args[0];
+
+            string[] files = Directory.GetFiles(Directory.GetCurrentDirectory(), "*.sr")
+                .Select(Path.GetFileName).Where(f => f != null).Select(f => f!)
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+
+            if (files.Length == 0) return "config.sr";
+            if (files.Length == 1) return files[0];
+
+            if (Console.IsInputRedirected)
+                return files.Contains("config.sr", StringComparer.OrdinalIgnoreCase) ? "config.sr" : files[0];
+
+            Console.WriteLine("Found several configuration files. Choose one:");
+            for (int i = 0; i < files.Length; i++)
+                Console.WriteLine($"  {i + 1}. {files[i]}");
+
+            while (true)
+            {
+                Console.Write($"Press a number (1-{files.Length}): ");
+                string? input;
+                if (files.Length <= 9)
+                {
+                    input = Console.ReadKey(true).KeyChar.ToString();
+                    Console.WriteLine(input);
+                }
+                else
+                {
+                    input = Console.ReadLine();
+                }
+
+                if (int.TryParse(input?.Trim(), out int choice) && choice >= 1 && choice <= files.Length)
+                {
+                    Console.WriteLine();
+                    return files[choice - 1];
+                }
+            }
+        }
+
+        /*
          * @brief Entry point: loads config, opens the serial port, starts MQTT and the bridge loop.
-         * @param args Optional path to the config file (default: config.sr).
+         * @param args Optional path to the config file; without it the only *.sr file is used, or a menu is shown.
          */
         private static void Main(string[] args)
         {
-            string configFilename = args.Length > 0 ? args[0] : "config.sr";
+            AppDomain.CurrentDomain.UnhandledException += (_, e) => ExitWithError("Unexpected error:", e.ExceptionObject.ToString() ?? "unknown");
+
+            string configFilename = SelectConfigFile(args);
             if (!File.Exists(configFilename))
             {
-                Console.WriteLine($"Config file {configFilename} not found!");
-                Environment.Exit(-1);
+                ExitWithError($"Config file {configFilename} not found!");
             }
 
-            Config cfg = FileSystem.ReadFromXmlFile<Config>(configFilename);
+            Config cfg = null!;
+            try
+            {
+                cfg = FileSystem.ReadFromXmlFile<Config>(configFilename);
+            }
+            catch (Exception ex)
+            {
+                ExitWithError($"Cannot read config file {configFilename}:", ex.InnerException?.Message ?? ex.Message);
+            }
             var configErrors = cfg.Validate();
             if (configErrors.Count > 0)
             {
-                Console.WriteLine("Invalid configuration:");
-                configErrors.ForEach(e => Console.WriteLine($"  - {e}"));
-                Environment.Exit(-1);
+                ExitWithError(["Invalid configuration:", .. configErrors.Select(e => $"  - {e}")]);
             }
             if (string.IsNullOrEmpty(cfg.portName) || !SerialPort.GetPortNames().Contains(cfg.portName))
             {
-                Console.WriteLine($"Invalid serial port name {cfg.portName}");
-                Environment.Exit(-1);
+                string available = string.Join(", ", SerialPort.GetPortNames());
+                ExitWithError([$"Invalid serial port name {cfg.portName}", $"Available ports: {(available.Length > 0 ? available : "none")}", .. DescribeSerialPorts()]);
             }
 
             var digitalInputPins = cfg.pins.Where(p => p.type == PinType.DigitalInput).OrderBy(p => p.pinNumber).ToList();
@@ -521,9 +614,10 @@ namespace SimRailMQTTArduinoBridge
             }
             catch (Exception ex)
             {
-                Console.WriteLine("Error while opening serial port...");
-                Console.WriteLine(ex.Message);
-                Environment.Exit(-1);
+                string hint = ex is UnauthorizedAccessException || ex is IOException
+                    ? $"Port {cfg.portName} is probably in use by another program (e.g. Arduino IDE serial monitor or another copy of this app)."
+                    : "Check the port name and the cable.";
+                ExitWithError("Error while opening serial port...", ex.Message, hint);
             }
 
             using var cts = new CancellationTokenSource();
