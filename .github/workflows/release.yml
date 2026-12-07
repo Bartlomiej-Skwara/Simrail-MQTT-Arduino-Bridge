@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Read version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $version = $tag.TrimStart('v')
+          # Numeric part for assembly version (e.g. 1.2.3 from 1.2.3-beta)
+          $numeric = ($version -split '[-+]')[0]
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "numeric=$numeric" >> $env:GITHUB_OUTPUT
+
+      - name: Build
+        run: dotnet build dotnet/SimRailMQTTArduinoBridge.csproj -c Release
+
+      - name: Publish single-file EXE (framework-dependent)
+        run: >
+          dotnet publish dotnet/SimRailMQTTArduinoBridge.csproj
+          -c Release
+          -r win-x64
+          --self-contained false
+          -p:PublishSingleFile=true
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:AssemblyVersion=${{ steps.version.outputs.numeric }}
+          -p:FileVersion=${{ steps.version.outputs.numeric }}
+          -o publish
+
+      - name: Prepare package
+        shell: pwsh
+        run: |
+          $name = "SimRailMQTTArduinoBridge-${{ steps.version.outputs.tag }}"
+          New-Item -ItemType Directory -Path $name | Out-Null
+          Copy-Item publish/SimRailMQTTArduinoBridge.exe $name/
+          Copy-Item dotnet/config.sr $name/
+          Copy-Item README.md "$name/README.txt"
+          Copy-Item mqtt_simrail_arduino_bridge "$name/mqtt_simrail_arduino_bridge" -Recurse
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+          "PACKAGE=$name.zip" >> $env:GITHUB_ENV
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" $env:PACKAGE `
+            --title "${{ steps.version.outputs.tag }}" `
+            --generate-notes

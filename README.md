@@ -33,7 +33,7 @@ Use it to build your own physical cab: buttons, levers, potentiometers, LEDs, ga
 
 ## Requirements
 
-- .NET 9 SDK
+- [.NET 9 Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) (to run the released `.exe`; the .NET 9 SDK is needed only to build from source)
 - SimRail with MQTT broker enabled in config
 - An Arduino running the compatible firmware (`mqtt_simrail_arduino_bridge.ino`), connected via USB
 
