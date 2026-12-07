@@ -1,5 +1,5 @@
 #define EOT 0xFF
-#define PROTOCOL_VERSION 2
+#define PROTOCOL_VERSION 3
 
 bool isRunning;
 
@@ -11,6 +11,8 @@ enum COMMAND_ID : byte {
   ENABLE_ANALOG_OUTPUT,
   SET_DIGITAL_OUTPUT,
   SET_ANALOG_OUTPUT,
+  ENABLE_CUSTOM,
+  SET_CUSTOM,
 };
 
 bool serialWrite() {
@@ -18,12 +20,13 @@ bool serialWrite() {
     return false;
 
 
-  const int FRAME_OVERHEAD = 4;  // analogCount + digitalCount + digitalByteCount + EOT
+  const int FRAME_OVERHEAD = 5;  // frameType + analogCount + digitalCount + digitalByteCount + EOT
   int digitalBytes = (digitalInputsCounter + 6) / 7;
   int bufSize = FRAME_OVERHEAD + NUM_ANALOG_INPUTS * 2 + digitalBytes;
   byte buf[bufSize];
 
   int index = 0;
+  buf[index++] = FRAME_TELEMETRY;
   buf[index++] = NUM_ANALOG_INPUTS;
 
   for (int i = 0; i < NUM_ANALOG_INPUTS; i++) {
@@ -112,6 +115,10 @@ void processPacket(byte* packet) {
     if (portNumber >= 2 && portNumber < NUM_DIGITAL_PINS && digitalInputs[portNumber] == NULL) {
       digitalWrite(portNumber, packet[3] ? HIGH : LOW);
     }
+  } else if (command == ENABLE_CUSTOM) {
+    customEnable(packet + 2, packet[1]);
+  } else if (command == SET_CUSTOM) {
+    customSet(packet + 2, packet[1]);
   } else if (command == SET_ANALOG_OUTPUT) {
     int portNumber = packet[2];
     if (portNumber >= 2 && portNumber < NUM_DIGITAL_PINS && digitalInputs[portNumber] == NULL) {

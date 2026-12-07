@@ -11,7 +11,9 @@ namespace SimRailMQTTArduinoBridge.Utils
         DigitalInput,
         DigitalOutput,
         AnalogInput,
-        AnalogOutput
+        AnalogOutput,
+        CustomInput,
+        CustomOutput
     }
 
     /*
@@ -201,6 +203,12 @@ namespace SimRailMQTTArduinoBridge.Utils
         [XmlElement("Rule")] public List<MappingRule> rules = new();
         /// <summary>Auto (default): most specific rule wins regardless of file order; Manual: first match in file order.</summary>
         [XmlAttribute] public RuleOrder ruleOrder = RuleOrder.Auto;
+        /// <summary>CustomInput / CustomOutput: channel id (0-254) implemented by a handler in the Arduino sketch (pinNumber is ignored).</summary>
+        [XmlAttribute] public int customId = -1;
+        /// <summary>Custom pins: comma-separated init bytes (0-254, decimal or 0x..) passed to the Arduino handler, e.g. an I2C address.</summary>
+        [XmlAttribute] public string? args;
+        /// <summary>CustomInput: how often (ms) the Arduino handler is polled.</summary>
+        [XmlAttribute] public int pollMs = 100;
 
         private List<MappingRule>? _orderedRules;
 
@@ -208,7 +216,36 @@ namespace SimRailMQTTArduinoBridge.Utils
             ? rules
             : rules.Select((r, i) => (r, i)).OrderBy(t => t.r.Specificity().Group).ThenBy(t => t.r.Specificity().Key).ThenBy(t => t.i).Select(t => t.r).ToList();
 
-        public bool IsInput => type == PinType.DigitalInput || type == PinType.AnalogInput;
+        public bool IsInput => type == PinType.DigitalInput || type == PinType.AnalogInput || type == PinType.CustomInput;
+
+        public bool IsCustom => type == PinType.CustomInput || type == PinType.CustomOutput;
+
+        public const int MaxCustomArgs = 16;
+        public const int MaxCustomPollMs = 16383;
+
+        /*
+         * @brief Parses the 'args' attribute into bytes.
+         * @param bytes Parsed bytes (empty when args is not set).
+         * @return True if every item is a number 0-254 (decimal or 0x hex).
+         */
+        public bool TryGetArgBytes(out byte[] bytes)
+        {
+            bytes = [];
+            if (string.IsNullOrWhiteSpace(args)) return true;
+
+            var list = new List<byte>();
+            foreach (string item in args.Split(',', StringSplitOptions.TrimEntries))
+            {
+                bool hex = item.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+                bool ok = hex
+                    ? int.TryParse(item[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int n)
+                    : int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out n);
+                if (!ok || n < 0 || n > 254) return false;
+                list.Add((byte)n);
+            }
+            bytes = list.ToArray();
+            return true;
+        }
 
         /*
          * @brief Maps a value using the first matching rule, or defaultResult if none match.
@@ -251,13 +288,27 @@ namespace SimRailMQTTArduinoBridge.Utils
          */
         public void Validate(List<string> errors)
         {
-            string context = $"Pin {pinNumber} ({type})";
+            string context = IsCustom ? $"Custom {customId} ({type})" : $"Pin {pinNumber} ({type})";
             if (string.IsNullOrWhiteSpace(topic))
                 errors.Add($"{context}: topic is empty.");
-            if (pinNumber < 0 || pinNumber > 253)
-                errors.Add($"{context}: pin number out of range.");
-            if (type != PinType.AnalogInput && pinNumber is 0 or 1)
-                errors.Add($"{context}: digital pins 0 and 1 are reserved for the serial (USART) link and cannot be used.");
+            if (IsCustom)
+            {
+                if (customId < 0 || customId > 254)
+                    errors.Add($"{context}: customId is required and must be 0-254.");
+                if (!TryGetArgBytes(out var argBytes))
+                    errors.Add($"{context}: invalid args '{args}' (expected numbers 0-254, decimal or 0x hex, comma separated).");
+                else if (argBytes.Length > MaxCustomArgs)
+                    errors.Add($"{context}: too many args (max {MaxCustomArgs}).");
+                if (type == PinType.CustomInput && (pollMs < 1 || pollMs > MaxCustomPollMs))
+                    errors.Add($"{context}: pollMs must be 1-{MaxCustomPollMs}.");
+            }
+            else
+            {
+                if (pinNumber < 0 || pinNumber > 253)
+                    errors.Add($"{context}: pin number out of range.");
+                if (type != PinType.AnalogInput && pinNumber is 0 or 1)
+                    errors.Add($"{context}: digital pins 0 and 1 are reserved for the serial (USART) link and cannot be used.");
+            }
             if (!string.IsNullOrEmpty(defaultResult) && !double.TryParse(defaultResult, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
                 errors.Add($"{context}: invalid defaultResult '{defaultResult}'.");
             if (rules.Count == 0 && string.IsNullOrEmpty(defaultResult))
@@ -305,9 +356,10 @@ namespace SimRailMQTTArduinoBridge.Utils
             foreach (var pin in pins)
                 pin.Validate(errors);
 
-            // Analog inputs use the A-index space, all other types use the digital pin space.
-            foreach (var group in pins.GroupBy(p => (p.type == PinType.AnalogInput, p.pinNumber)).Where(g => g.Count() > 1))
-                errors.Add($"Pin {group.Key.pinNumber} is configured more than once.");
+            // Kinds: 0 = digital pins, 1 = analog inputs (A-index space), 2 = custom inputs, 3 = custom outputs (own id space).
+            foreach (var group in pins.GroupBy(p => (Kind: p.type == PinType.CustomInput ? 2 : p.type == PinType.CustomOutput ? 3 : p.type == PinType.AnalogInput ? 1 : 0,
+                                                     Number: p.IsCustom ? p.customId : p.pinNumber)).Where(g => g.Count() > 1))
+                errors.Add($"{(group.Key.Kind >= 2 ? "Custom channel" : "Pin")} {group.Key.Number} is configured more than once.");
 
             return errors;
         }

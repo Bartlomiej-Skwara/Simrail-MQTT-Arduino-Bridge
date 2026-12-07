@@ -16,7 +16,9 @@ namespace SimRailMQTTArduinoBridge.Utils
             EnableDigitalOutput,
             EnableAnalogOutput,
             SetDigitalOutput,
-            SetAnalogOutput
+            SetAnalogOutput,
+            EnableCustom,
+            SetCustom
         };
     }
 }

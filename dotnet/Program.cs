@@ -25,6 +25,7 @@ namespace SimRailMQTTArduinoBridge
         private static volatile bool _isRunning;
         private static volatile int[]? _analogReads;
         private static volatile bool[]? _digitalReads;
+        private static readonly ConcurrentDictionary<int, int> _customReads = new();
         private static readonly ConcurrentDictionary<PinMapping, (double Received, double Written)> OutputStates = new();
         private static readonly ConcurrentDictionary<PinMapping, double> OutputSent = new();
 
@@ -65,6 +66,10 @@ namespace SimRailMQTTArduinoBridge
             {
                 written = result != 0 ? 1 : 0;
             }
+            else if (pin.type == PinType.CustomOutput)
+            {
+                written = Math.Clamp(Math.Round(result), Protocol.CustomMin, Protocol.CustomMax);
+            }
             else
             {
                 double pwm = pin.pwmUnit == PwmUnit.Percent ? result * 255.0 / 100.0 : result;
@@ -85,6 +90,8 @@ namespace SimRailMQTTArduinoBridge
 
             if (pin.type == PinType.DigitalOutput)
                 SerialWrite(Protocol.SetDigitalOutput(pin.pinNumber, state.Written != 0));
+            else if (pin.type == PinType.CustomOutput)
+                SerialWrite(Protocol.SetCustom(pin.customId, (int)state.Written));
             else
                 SerialWrite(Protocol.SetAnalogOutput(pin.pinNumber, (int)state.Written));
             OutputSent[pin] = state.Written;
@@ -123,8 +130,13 @@ namespace SimRailMQTTArduinoBridge
                 {
                     byte[] frame = ReceiveBuffer.GetRange(0, eot).ToArray();
                     ReceiveBuffer.RemoveRange(0, eot + 1);
-                    if (IsValidFrame(frame))
-                        DecodeFrame(frame);
+                    if (frame.Length == 0) continue;
+
+                    byte[] body = frame[1..];
+                    if (frame[0] == Protocol.FrameTelemetry && IsValidFrame(body))
+                        DecodeFrame(body);
+                    else if (frame[0] == Protocol.FrameCustom && IsValidCustomFrame(body))
+                        DecodeCustomFrame(body);
                 }
 
                 // No delimiter in a very long run of data - garbage, drop it.
@@ -170,6 +182,27 @@ namespace SimRailMQTTArduinoBridge
         }
 
         /*
+         * @brief Checks that a custom frame body is self-consistent: [count]{[id][int14 x2]}*count.
+         * @param body Frame bytes without the frame type and EOT.
+         * @return True if the frame can be decoded safely.
+         */
+        private static bool IsValidCustomFrame(byte[] body) =>
+            body.Length >= 1 && body.Length == 1 + body[0] * Protocol.CustomEntryLength;
+
+        /*
+         * @brief Stores the received custom input values.
+         * @param body Validated frame body.
+         */
+        private static void DecodeCustomFrame(byte[] body)
+        {
+            for (int i = 0; i < body[0]; i++)
+            {
+                int offset = 1 + i * Protocol.CustomEntryLength;
+                _customReads[body[offset]] = Protocol.UnpackInt14(body, offset + 1);
+            }
+        }
+
+        /*
          * @brief Publishes the mapped value of an input pin to MQTT, only when it changed.
          * @param pin Input pin mapping.
          * @param raw Raw pin reading.
@@ -208,6 +241,11 @@ namespace SimRailMQTTArduinoBridge
                                 break;
                             case PinType.AnalogOutput:
                                 SerialWrite(Protocol.EnableAnalogOutput(pin.pinNumber));
+                                break;
+                            case PinType.CustomInput:
+                            case PinType.CustomOutput:
+                                pin.TryGetArgBytes(out byte[] argBytes);
+                                SerialWrite(Protocol.EnableCustom(pin.customId, pin.type == PinType.CustomInput ? pin.pollMs : 0, argBytes));
                                 break;
                         }
                     }
@@ -324,7 +362,7 @@ namespace SimRailMQTTArduinoBridge
          * @param outputPins Configured outputs (digital and PWM).
          * @param token Cancellation token stopping the loop.
          */
-        private static void RunLoop(List<PinMapping> analogInputPins, List<PinMapping> digitalInputPins, List<PinMapping> outputPins, CancellationToken token)
+        private static void RunLoop(List<PinMapping> analogInputPins, List<PinMapping> digitalInputPins, List<PinMapping> customInputPins, List<PinMapping> outputPins, CancellationToken token)
         {
             var lastPublished = new Dictionary<PinMapping, double>();
             Console.OutputEncoding = Encoding.UTF8;
@@ -361,13 +399,22 @@ namespace SimRailMQTTArduinoBridge
                         Publish(pin, raw, lastPublished);
                     }
 
+                    foreach (var pin in customInputPins)
+                    {
+                        bool known = _customReads.TryGetValue(pin.customId, out int raw);
+                        double mapped = 0;
+                        bool ok = known && pin.TryMap(raw, out mapped);
+                        WriteRow($"C{pin.customId}", pin.type.ToString(), [new Seg(known ? Fmt(raw) : "-")], ValueCell(ok, mapped), pin.topic);
+                        if (known) Publish(pin, raw, lastPublished);
+                    }
+
                     WriteSection("OUTPUTS", "MQTT value", "Pin value");
                     foreach (var pin in outputPins)
                     {
                         FlushOutput(pin);
                         bool known = OutputStates.TryGetValue(pin, out var state);
                         Seg[] cell = pin.type == PinType.AnalogOutput ? PwmCell(known, state.Written) : ValueCell(known, state.Written);
-                        WriteRow($"D{pin.pinNumber}", pin.type.ToString(), [new Seg(known ? Fmt(state.Received) : "-")], cell, pin.topic);
+                        WriteRow(pin.IsCustom ? $"C{pin.customId}" : $"D{pin.pinNumber}", pin.type.ToString(), [new Seg(known ? Fmt(state.Received) : "-")], cell, pin.topic);
                     }
                 }
                 token.WaitHandle.WaitOne(100);
@@ -456,6 +503,7 @@ namespace SimRailMQTTArduinoBridge
 
             var digitalInputPins = cfg.pins.Where(p => p.type == PinType.DigitalInput).OrderBy(p => p.pinNumber).ToList();
             var analogInputPins = cfg.pins.Where(p => p.type == PinType.AnalogInput).ToList();
+            var customInputPins = cfg.pins.Where(p => p.type == PinType.CustomInput).ToList();
             var outputPins = cfg.pins.Where(p => !p.IsInput).ToList();
 
             _serialPort = new SerialPort(cfg.portName, cfg.baudRate) { DtrEnable = true };
@@ -492,7 +540,7 @@ namespace SimRailMQTTArduinoBridge
                 try
                 {
                     Handshake(cfg, cts.Token);
-                    RunLoop(analogInputPins, digitalInputPins, outputPins, cts.Token);
+                    RunLoop(analogInputPins, digitalInputPins, customInputPins, outputPins, cts.Token);
                 }
                 catch (Exception ex)
                 {

@@ -6,6 +6,40 @@ namespace SimRailMQTTArduinoBridge.Utils
     public static class Protocol
     {
         public const byte EOT = 0xFF;
+        public const byte ProtocolVersion = 3;
+
+        /// <summary>First byte of an Arduino -> PC frame: pin telemetry.</summary>
+        public const byte FrameTelemetry = 0;
+        /// <summary>First byte of an Arduino -> PC frame: values of custom inputs.</summary>
+        public const byte FrameCustom = 1;
+        /// <summary>Size of one custom value entry in a custom frame: id + 2 bytes of a 14-bit value.</summary>
+        public const int CustomEntryLength = 3;
+        /// <summary>Range of custom values (signed 14-bit).</summary>
+        public const int CustomMin = -8192;
+        public const int CustomMax = 8191;
+
+        /*
+         * @brief Encodes a signed 14-bit integer (-8192..8191, clamped) as 2 bytes of 7 bits (MSB first, so 0xFF never appears).
+         * @param value Value to encode.
+         * @return 2 bytes.
+         */
+        public static byte[] PackInt14(int value)
+        {
+            int u = Math.Clamp(value, CustomMin, CustomMax) & 0x3FFF;
+            return [(byte)((u >> 7) & 0x7F), (byte)(u & 0x7F)];
+        }
+
+        /*
+         * @brief Decodes a signed 14-bit integer encoded by PackInt14.
+         * @param source Buffer containing the 2 bytes.
+         * @param offset Index of the first byte.
+         * @return Decoded value.
+         */
+        public static int UnpackInt14(IReadOnlyList<byte> source, int offset)
+        {
+            int u = ((source[offset] & 0x7F) << 7) | (source[offset + 1] & 0x7F);
+            return u >= 8192 ? u - 16384 : u;
+        }
 
         /*
          * @brief Unpacks booleans packed 7 per byte (LSB first, so 0xFF never appears in data).
@@ -66,10 +100,37 @@ namespace SimRailMQTTArduinoBridge.Utils
         }
 
         /*
-         * @brief Builds the START command packet (protocol version 2).
+         * @brief Builds the start command carrying the protocol version (3).
          * @return Packet bytes.
          */
-        public static byte[] Start() => BuildPacket(Enums.CommandId.Start, 2);
+        public static byte[] Start() => BuildPacket(Enums.CommandId.Start, ProtocolVersion);
+
+        /*
+         * @brief Builds a command enabling a custom channel handled by the Arduino sketch.
+         * @param customId Channel id (0-254).
+         * @param pollMs Polling interval in ms for inputs (0 for outputs), 0-16383, sent as two 7-bit bytes.
+         * @param args Init bytes passed to the handler (each 0-254).
+         * @return Packet bytes.
+         */
+        public static byte[] EnableCustom(int customId, int pollMs, byte[] args)
+        {
+            pollMs = Math.Clamp(pollMs, 0, 16383);
+            byte[] payload = new byte[3 + args.Length];
+            payload[0] = (byte)customId;
+            payload[1] = (byte)((pollMs >> 7) & 0x7F);
+            payload[2] = (byte)(pollMs & 0x7F);
+            args.CopyTo(payload, 3);
+            return BuildPacket(Enums.CommandId.EnableCustom, payload);
+        }
+
+        /*
+         * @brief Builds a command delivering a value to a custom output handler.
+         * @param customId Channel id (0-254).
+         * @param value Signed 14-bit value (-8192..8191, clamped).
+         * @return Packet bytes.
+         */
+        public static byte[] SetCustom(int customId, int value) =>
+            BuildPacket(Enums.CommandId.SetCustom, [(byte)customId, .. PackInt14(value)]);
 
         /*
          * @brief Builds a command configuring a digital pin.

@@ -162,6 +162,17 @@ If nothing matches (and no MAP clamp applies), `defaultResult` is used; if it is
 
 The bridge only sends a value to the Arduino when it differs from the last one sent, so a fast MQTT stream does not flood the serial link.
 
+## Custom inputs and outputs
+
+Values are always `int` in the range **-8192..8191** (signed 14-bit; out-of-range values are clamped). For wider sensors scale the value in the Arduino handler or with rules.
+
+```xml
+<Pin type="CustomInput" customId="0" args="0x48" pollMs="200" topic="custom/i2c_sensor" />
+<Pin type="CustomOutput" customId="1" args="0x20" topic="custom/i2c_actuator" defaultResult="0" />
+```
+
+On the Arduino, add handlers in `custom_handlers.ino` (`init`, `read`, `write`) and register them in `customHandlers[]` with the same id. Examples: a one-line I2C read (id 0) and write (id 1). Keep handlers short and non-blocking. No .NET changes are needed.
+
 ## MQTT payload format
 
 SimRail topics carry 5-byte binary payloads: byte `0x01` followed by a 4-byte little-endian IEEE 754 `float`. Payloads in any other format (or with a non-finite value) are ignored. Values published by the bridge use the same format (the float payload built by the bridge).
@@ -181,22 +192,28 @@ Packet layout:
 | Command | Id | Payload | Description |
 |---|---|---|---|
 | `Noop` | 100 | - | No operation. |
-`version` (currently `2`)
-| `EnableDigitalInput` | 102 | `pin`, `pullUp` (0/1) | Configures a digital input, optionally with the pull-up. |
+| `Start` | 101 | `version` (currently `3`) | Starts telemetry. |
+| `EnableDigitalInput`
 | `EnableDigitalOutput` | 103 | `pin` | Configures a digital output. |
 | `EnableAnalogOutput` | 104 | `pin` | Configures a PWM output. |
 | `SetDigitalOutput` | 105 | `pin`, `state` (0/1) | Sets a digital output LOW / HIGH. |
 | `SetAnalogOutput` | 106 | `pin`, `high`, `low` | Sets PWM `0-255`, sent as two 7-bit bytes: `high = (v >> 7) & 0x7F`, `low = v & 0x7F`. |
 
-Payload bytes must never be `0xFF`, so that the marker stays unambiguous.
+| `EnableCustom` | 107 | `id`, `pollHigh`, `pollLow`, `args...` | Enables a custom channel; poll interval as two 7-bit bytes. |
+`id`, 2 bytes int14 |
+
+Payload bytes must never be
 
 ### Arduino -> PC (telemetry frames)
 
 The Arduino periodically sends a frame terminated by `0xFF`:
 
 ```
-[analogCount][analog values: 2 bytes each][digitalCount][digitalByteCount][packed digital bytes][0xFF]
+[0][analogCount][analog values: 2 bytes each][digitalCount][digitalByteCount][packed digital bytes][0xFF]
+[1][count]{[id][int14: 2 bytes]}*count[0xFF]
 ```
+
+A custom value is a signed 14-bit integer (**-8192..8191**) sent as 2 bytes of 7 bits each (MSB first).
 
 - `analogCount` - number of analog readings.
 - Each analog reading (`0-1023`) is two 7-bit bytes: `value = (b0 << 7) | b1`.

@@ -1,6 +1,7 @@
 #include <avr/sleep.h>
 #include <avr/wdt.h>
 #include <Bounce2.h>
+#include "custom.h"
 
 unsigned long CURRENT_TIME = 0;
 unsigned long OLD_TIME = 0;
@@ -46,6 +47,7 @@ void readAllDigitalInputs(){
 
 void loop() {
   sleep_enable();
+  customUpdate();
   if (serialRead() || millis() - OLD_TIME > 100) {
     wdt_reset();
     generalUpdate();

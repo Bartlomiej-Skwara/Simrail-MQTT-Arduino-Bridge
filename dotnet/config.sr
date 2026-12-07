@@ -70,5 +70,26 @@
 	  <Rule op=">" value="500" result="5" />
 	</Pin>
 
+    <!--
+      CustomInput (any sensor read by your own Arduino code, e.g. I2C)
+      Direction: Arduino -> MQTT. The handler with the same customId is in custom_handlers.ino (i2cReadValue).
+      customId: handler id. args: bytes passed to the handler init (here the I2C address 0x48).
+      pollMs: how often the Arduino reads the value (ms). The raw value is always an int in the range -8192..8191.
+      The rule below is a linear MAP: raw 0..255 is scaled to 0..1 (values outside are clamped).
+      Only changes of the mapped value are published.
+    -->
+    <Pin type="CustomInput" customId="0" args="0x48" pollMs="200" topic="physics_input_general/i2c_sensor" defaultResult="0">
+      <Rule min="0" max="255" resultMin="0" resultMax="1" />
+    </Pin>
+
+    <!--
+      CustomOutput (any actuator driven by your own Arduino code, e.g. I2C)
+      Direction: MQTT -> Arduino. The handler with the same customId is in custom_handlers.ino (i2cWriteValue).
+      args: bytes passed to the handler init (here the I2C address 0x20).
+      The int result of the rules (range -8192..8191, clamped) is sent to the handler; here velocity 0..50 is scaled to 0..255.
+    -->
+    <Pin type="CustomOutput" customId="1" args="0x20" topic="physics_output_traxx_e186/velocity" defaultResult="0">
+      <Rule min="0" max="50" resultMin="0" resultMax="255" />
+    </Pin>
   </pins>
 </Config>
