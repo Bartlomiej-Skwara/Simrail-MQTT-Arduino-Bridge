@@ -9,7 +9,7 @@ unsigned long OLD_TIME = 0;
 int analogInputs[NUM_ANALOG_INPUTS];
 Bounce* digitalInputs[NUM_DIGITAL_PINS];
 int digitalInputsCounter = 0;
-bool* digitalInputStates;
+bool digitalInputStates[NUM_DIGITAL_PINS];
 
 void setup() {
 #if !defined(USBCON)  // a watchdog reset would drop the USB connection on Leonardo / Micro

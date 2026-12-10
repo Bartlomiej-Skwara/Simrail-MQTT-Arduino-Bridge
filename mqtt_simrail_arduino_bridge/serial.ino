@@ -87,15 +87,6 @@ void processPacket(byte* packet) {
     byte protocolVersion = packet[2];
     if (protocolVersion == PROTOCOL_VERSION) {
       isRunning = true;
-
-      int j = 0;
-      for (int i = 0; i < NUM_DIGITAL_PINS; i++) {
-        if (digitalInputs[i] == NULL) {
-          continue;
-        }
-        j++;
-      }
-      digitalInputStates = new bool[j];
     }
   } else if (command == ENABLE_DIGITAL_INPUT) {
     int portNumber = packet[2];
